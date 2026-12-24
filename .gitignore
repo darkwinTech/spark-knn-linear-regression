@@ -1,0 +1,12 @@
+.DS_Store
+__MACOSX/
+__pycache__/
+*.pyc
+.venv/
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Datasets are downloaded from UCI, see data/README.md
+data/*
+!data/README.md

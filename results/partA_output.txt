@@ -1,0 +1,99 @@
+==============================================================================
+PART A - DISTRIBUTED KNN CLASSIFICATION (Dry Bean Dataset)
+==============================================================================
+Spark version     : 4.0.1
+Master            : local[4]   (default parallelism = 4)
+Spark UI          : http://192.168.64.2:4040
+Data              : file:///home/aleen/hw3-ics474-aleen/data/Dry_Bean_Dataset.csv
+
+--- 1. Data ---------------------------------------------------------------
+Rows read                  : 13611
+Rows after removing NA/duplicates: 13543  (removed 68)
+Features (X)               : 16 numeric -> Area, Perimeter, MajorAxisLength, MinorAxisLength, AspectRatio, Eccentricity, ConvexArea, EquivDiameter, Extent, Solidity, Roundness, Compactness, ShapeFactor1, ShapeFactor2, ShapeFactor3, ShapeFactor4
+Target (y)                 : Class, 7 classes
+Label mapping              : {'BARBUNYA': 0, 'BOMBAY': 1, 'CALI': 2, 'DERMASON': 3, 'HOROZ': 4, 'SEKER': 5, 'SIRA': 6}
+
+Class distribution:
+  DERMASON    3546  ( 26.2%)
+  SIRA        2636  ( 19.5%)
+  SEKER       2027  ( 15.0%)
+  HOROZ       1860  ( 13.7%)
+  CALI        1630  ( 12.0%)
+  BARBUNYA    1322  (  9.8%)
+  BOMBAY       522  (  3.9%)
+Imbalance ratio (largest / smallest class): 6.79
+
+--- 2. Stratified split (seed = 42) -------------------------------------
+Training set : 10833   (of which 8664 sub-train + 2169 validation, used only to choose k)
+Test set     : 2710   (used once, for the final evaluation)
+  class       train   test  test share
+  DERMASON     2837    709  0.200
+  SIRA         2109    527  0.200
+  SEKER        1621    406  0.200
+  HOROZ        1488    372  0.200
+  CALI         1304    326  0.200
+  BARBUNYA     1057    265  0.200
+  BOMBAY        417    105  0.201
+
+--- 3. Selecting k on the validation split --------------------------------
+Scaler fitted on the sub-training rows only.
+Distance computations: 2169 x 8664 = 18,792,216  in 2.0 s
+    k  accuracy  macro F1
+    1    0.9036    0.9208
+    3    0.9202    0.9356
+    5    0.9221    0.9375
+    7    0.9198    0.9359
+    9    0.9198    0.9353
+   11    0.9193    0.9342
+   15    0.9193    0.9338
+Chosen k = 5  (highest validation macro F1)
+
+--- 4. Final evaluation on the test set -----------------------------------
+Scaler re-fitted on the full training set only; test set transformed with it.
+Training means (first 4 features): Area=53085.746, Perimeter=855.413, MajorAxisLength=320.102, MinorAxisLength=202.373
+Distance computations: 2710 x 10833 = 29,357,430  in 1.6 s
+
+Accuracy           : 0.9177
+Macro precision    : 0.9341
+Macro recall       : 0.9301
+Macro F1           : 0.9320
+Weighted F1        : 0.9179
+
+  class      precision  recall      F1  support
+  BARBUNYA      0.9385  0.9208  0.9295      265
+  BOMBAY        1.0000  1.0000  1.0000      105
+  CALI          0.9414  0.9356  0.9385      326
+  DERMASON      0.8966  0.9168  0.9066      709
+  HOROZ         0.9614  0.9382  0.9497      372
+  SEKER         0.9480  0.9433  0.9457      406
+  SIRA          0.8526  0.8558  0.8542      527
+
+Confusion matrix (rows = actual, columns = predicted):
+             BARBUNYA   BOMBAY     CALI DERMASON    HOROZ    SEKER     SIRA
+  BARBUNYA        244        0       12        0        0        4        5
+  BOMBAY            0      105        0        0        0        0        0
+  CALI             13        0      305        0        5        1        2
+  DERMASON          0        0        0      650        2       10       47
+  HOROZ             1        0        6        4      349        0       12
+  SEKER             1        0        0       10        0      383       12
+  SIRA              1        0        1       61        7        6      451
+
+Most frequent confusions (actual -> predicted):
+  SIRA       -> DERMASON   61
+  DERMASON   -> SIRA       47
+  CALI       -> BARBUNYA   13
+  SEKER      -> SIRA       12
+  HOROZ      -> SIRA       12
+
+--- 5. Distributed execution evidence -------------------------------------
+Training partitions : 4
+  partition  train rows  local top-k time (s)
+          0        2703                 0.746
+          1        2710                 0.814
+          2        2710                 0.751
+          3        2710                 0.652
+Rows across partitions : 10833 (= training set size 10833)
+Query beans broadcast  : 2710; each partition returned 15 local candidates per query, merged with reduceByKey into the global top-15.
+Total run time         : 12.9 s
+
+Outputs saved in results/partA/

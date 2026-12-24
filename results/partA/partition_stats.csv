@@ -1,0 +1,9 @@
+run,partition,train_rows,seconds
+validation,0,2160,0.494
+validation,1,2170,0.45
+validation,2,2170,0.481
+validation,3,2164,0.468
+test,0,2703,0.807
+test,1,2710,0.712
+test,2,2710,0.715
+test,3,2710,0.716

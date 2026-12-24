@@ -1,0 +1,98 @@
+==============================================================================
+PART B - DISTRIBUTED LINEAR REGRESSION (Bike Sharing, hourly)
+==============================================================================
+Spark version     : 4.0.1
+Master            : local[4]   (default parallelism = 4)
+Data              : file:///home/aleen/hw3-ics474-aleen/data/hour.csv
+
+--- 1. Data cleaning ------------------------------------------------------
+Rows read                     : 17379
+Columns                       : instant, dteday, season, yr, mnth, hr, holiday, weekday, workingday, weathersit, temp, atemp, hum, windspeed, casual, registered, cnt
+Missing values (all columns)  : 0
+Duplicate (date, hour) rows   : 0
+Rows where casual + registered != cnt : 0  -> casual and registered are removed (target leakage)
+Correlation temp vs atemp     : 0.988  -> atemp removed (near-duplicate of temp)
+Rows after cleaning           : 17379
+Target cnt                    : min 1, max 977, mean 189.5, std 181.4, median 142
+
+--- 2. Train/test split (chronological, last 20% of hours = test) -----------
+Training set : 13904 hours   2011-01-01 to 2012-08-07
+Test set     : 3475 hours   2012-08-07 to 2012-12-31
+Mean cnt     : train 174.6, test 248.7
+
+--- 3. Feature transformation (fitted on training data only) ----------------
+Numeric features (as is)  : yr, holiday, workingday, temp, hum, windspeed
+One-hot hr                : 23 columns, reference level hr=0
+One-hot mnth              : 11 columns, reference level mnth=1
+One-hot weathersit        : 3 columns, reference level weathersit=1
+Length of feature vector  : 43
+
+--- 4. Distributed training of ONE global model (Spark MLlib) --------------
+Solver: normal equation   training time: 1.3 s
+Intercept c = -60.686
+Coefficients of the numeric features:
+  yr               84.583
+  holiday         -21.234
+  workingday        2.395
+  temp            207.867
+  hum             -69.910
+  windspeed       -41.421
+Hour-of-day coefficients (relative to hour 0, midnight):
+  1h:-17, 2h:-24, 3h:-35, 4h:-38, 5h:-23, 6h:32, 7h:155, 8h:284, 9h:151, 10h:100, 11h:123, 12h:158, 13h:155, 14h:141, 15h:148, 16h:204, 17h:349, 18h:323, 19h:224, 20h:150, 21h:104, 22h:69, 23h:31
+Month coefficients (relative to January):
+  2:6, 3:33, 4:51, 5:66, 6:53, 7:30, 8:41, 9:68, 10:80, 11:67, 12:54
+Weather coefficients (relative to 1 = clear):
+  2:-9.8, 3:-62.5, 4:-61.7
+All coefficients saved to results/partB/coefficients.csv
+Check with L-BFGS solver (28 iterations, 2.8 s): largest difference in test predictions = 0.0001 rentals
+
+--- 5. Single-feature example: cnt = m * temp + c --------------------------
+  partition      n         Σx           Σy        Σx²          Σxy   local line
+          0   3189    1111.28       315642     461.28     135769.4   ŷ = 348.2x + -22.4
+          1   3938    2568.40       730579    1733.49     499065.6   ŷ = 386.9x + -66.8
+          2   3556    1246.14       527575     485.17     208191.5   ŷ = 480.8x + -20.1
+          3   3221    2014.94       854495    1328.37     566916.9   ŷ = 476.8x + -33.0
+      total  13904    6940.76      2428291    4008.31    1409943.3
+Global line from the summed statistics : ŷ = 363.837x + -6.977
+Spark MLlib on the same feature        : ŷ = 363.837x + -6.977
+Average of the local lines             : ŷ = 423.180x + -35.574
+Training MSE: global line 22,696  vs  averaged local lines 22,835
+
+--- 6. Evaluation on the test set ------------------------------------------
+  metric   model (test)  model (train)  mean baseline (test)
+  MAE           100.401         69.016               175.003
+  MSE         18421.818       8725.962             54117.692
+  RMSE          135.727         93.413               232.632
+  R2              0.621          0.687                -0.113
+Mean baseline = always predict the training mean (174.6 rentals per hour)
+RMSE reduction vs baseline: 41.7%   MAE reduction: 42.6%
+Negative predictions on the test set: 10 of 3475 hours
+
+--- 7. Errors by subgroup (test set) --------------------------------------
+By workingday:
+  group                   n  mean actual  mean pred      MAE     RMSE     bias
+  weekend/holiday      1127        228.0      237.9    121.2    156.6      9.9
+  working day          2348        258.7      248.6     90.4    124.5    -10.1
+By weathersit:
+  group                   n  mean actual  mean pred      MAE     RMSE     bias
+  1 clear              2162        267.2      258.0    105.6    142.1     -9.1
+  2 mist/cloudy        1075        229.3      231.1     90.1    122.5      1.7
+  3 light rain/snow     238        169.2      191.7     99.5    132.9     22.6
+By season:
+  group                   n  mean actual  mean pred      MAE     RMSE     bias
+  winter                262         78.7      180.9    105.1    134.5    102.2
+  summer               1115        294.4      275.6    111.6    147.3    -18.9
+  fall                 2098        245.7      237.0     93.8    129.3     -8.7
+
+--- 8. Distributed execution evidence -------------------------------------
+Training partitions : 4 (range-partitioned by time)
+  partition   rows   period
+          0   3189   2011-01-01 to 2011-05-17
+          1   3938   2011-05-17 to 2011-10-29
+          2   3556   2011-10-29 to 2012-03-26
+          3   3221   2012-03-26 to 2012-08-07
+Rows across partitions : 13904 (= training set size 13904)
+Test partitions        : 4
+Total run time         : 19.1 s
+
+Outputs saved in results/partB/
