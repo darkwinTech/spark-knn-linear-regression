@@ -23,7 +23,7 @@ flowchart LR
     P1["Partition 1<br/>local top 15"] --> R
     P2["Partition 2<br/>local top 15"] --> R
     P3["Partition 3<br/>local top 15"] --> R
-    R["reduceByKey<br/>global top 15"] --> V["Majority vote<br/>among the nearest k"]
+    R["reduceByKey<br/>global top 15"] --> V["Majority vote<br/>nearest k"]
 ```
 
 Any bean in the global top 15 must also be in the top 15 of its own partition, so the result is exact and does not depend on the number of partitions. Only about 0.55% of the 29.4 million computed distances are passed to the merge step.
